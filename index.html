@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lep_p - Alpha 0.50</title>
+    <style>
+        /* CONFIGURAÇÕES GERAIS - TEMA FUNDO #9273ff */
+        body { 
+            margin: 0; padding: 0; 
+            background-color: #9273ff; 
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            color: white;
+            display: flex; flex-direction: column; align-items: center;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* BARRA SUPERIOR ROXA */
+        header {
+            width: 100%;
+            background-color: #6a1b9a; 
+            padding: 18px 0;
+            text-align: center;
+            font-weight: bold;
+            font-size: 1.6rem;
+            letter-spacing: 3px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            position: sticky; top: 0; z-index: 100;
+        }
+
+        .container { width: 90%; max-width: 450px; margin-top: 20px; padding-bottom: 30px; }
+
+        /* CARDS E INPUTS (CIANO FRACO) */
+        .auth-card {
+            background-color: rgba(224, 247, 250, 0.15); 
+            padding: 25px; border-radius: 15px; 
+            border: 1px solid rgba(255,255,255,0.2);
+            backdrop-filter: blur(5px);
+        }
+        input {
+            width: 100%; padding: 14px; margin: 10px 0;
+            border-radius: 10px; border: none; outline: none;
+            box-sizing: border-box; font-size: 1rem;
+            background: white; color: #333;
+        }
+
+        /* BOTÕES LARANJAS ARREDONDADOS */
+        button {
+            width: 100%; padding: 14px;
+            background-color: #ff9800; 
+            color: white; border: none;
+            border-radius: 30px; 
+            font-weight: bold; cursor: pointer;
+            transition: 0.2s ease; margin-top: 10px;
+            text-transform: uppercase;
+        }
+        button:hover { background-color: #f57c00; transform: translateY(-2px); }
+        button:active { transform: scale(0.98); }
+
+        /* CHAT E MENSAGENS (DEGRADE PRETO/BRANCO) */
+        #chat-window {
+            height: 420px; overflow-y: auto;
+            background: linear-gradient(180deg, #000000 0%, #ffffff 100%); 
+            border-radius: 12px; padding: 15px;
+            display: flex; flex-direction: column; gap: 12px; margin-bottom: 15px;
+            border: 2px solid rgba(0,0,0,0.1);
+        }
+
+        /* BALÃO QUADRADO ROXO */
+        .msg-box {
+            background-color: #7b1fa2; 
+            color: white; padding: 12px;
+            border-radius: 4px; /* Quadrado conforme GDD */
+            align-self: flex-start; max-width: 85%;
+            box-shadow: 3px 3px 8px rgba(0,0,0,0.3);
+            word-wrap: break-word;
+        }
+        .msg-sender { font-size: 0.75rem; font-weight: bold; margin-bottom: 4px; color: #e1bee7; text-transform: lowercase; }
+        
+        .hidden { display: none; }
+        
+        /* LISTA DE GRUPOS */
+        .group-item { 
+            background: rgba(0,0,0,0.25); padding: 18px; 
+            border-radius: 12px; margin-bottom: 12px; 
+            cursor: pointer; border-left: 5px solid #ff9800;
+            transition: 0.2s;
+        }
+        .group-item:hover { background: rgba(0,0,0,0.4); }
+
+        hr { border: 0; border-top: 1px solid rgba(255,255,255,0.2); margin: 20px 0; }
+    </style>
+</head>
+<body>
+
+    <header>LEP_P</header>
+
+    <div class="container">
+        <div id="auth-section" class="auth-card">
+            <h3 style="text-align: center; margin-top: 0;">Entrada</h3>
+            <input type="text" id="nick" placeholder="Seu Nick">
+            <input type="email" id="email" placeholder="E-mail">
+            <input type="password" id="password" placeholder="Senha">
+            <button id="btn-auth">Acessar Lep_p</button>
+        </div>
+
+        <div id="list-section" class="hidden">
+            <h3 style="text-align:center">Grupos .lepp</h3>
+            <div id="groups-container"></div>
+            <hr>
+            <div class="auth-card">
+                <input type="text" id="group-name" placeholder="Nome do Grupo">
+                <input type="text" id="group-pass" placeholder="Senha de Entrada (!texto)">
+                <button id="btn-create-group">Criar Novo Grupo</button>
+            </div>
+        </div>
+
+        <div id="chat-section" class="hidden">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                <button id="btn-back" style="width: auto; padding: 8px 20px; background: #444; margin: 0;">Voltar</button>
+                <span id="current-group-label" style="font-weight: bold; font-size: 1.1rem;"></span>
+            </div>
+            <div id="chat-window"></div>
+            <div style="display: flex; gap: 8px;">
+                <input type="text" id="msg-input" placeholder="Escreva aqui..." style="margin: 0;">
+                <button id="btn-send" style="width: 100px; margin: 0; border-radius: 12px;">Enviar</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, updateProfile } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+        import { getFirestore, doc, onSnapshot, collection, query, where, addDoc, getDoc, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyDWYUfgH5llG766bhOyhNMlonHD_4O036A",
+            authDomain: "lep-p-3d9b7.firebaseapp.com",
+            projectId: "lep-p-3d9b7",
+            storageBucket: "lep-p-3d9b7.firebasestorage.app",
+            messagingSenderId: "813032377135",
+            appId: "1:813032377135:web:1f3ce9eac49694967cafda"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        let activeGroupId = null;
+        let unsubscribeChat = null;
+
+        // LOGIN / CADASTRO REVISADO
+        document.getElementById('btn-auth').addEventListener('click', async () => {
+            const e = document.getElementById('email').value.trim();
+            const p = document.getElementById('password').value;
+            const n = document.getElementById('nick').value.trim();
+            
+            if (!e || !p) return alert("Preencha e-mail e senha.");
+
+            try {
+                // Tenta entrar primeiro
+                await signInWithEmailAndPassword(auth, e, p);
+            } catch (error) {
+                // Se não existir, cria
+                if (error.code === 'auth/user-not-found' || error.code === 'auth/invalid-credential') {
+                    if (!n) return alert("Para criar conta, informe um Nick.");
+                    const res = await createUserWithEmailAndPassword(auth, e, p);
+                    await updateProfile(res.user, { displayName: n });
+                    await addDoc(collection(db, "usuarios"), { uid: res.user.uid, nick: n });
+                } else {
+                    alert("Erro: " + error.message);
+                }
+            }
+        });
+
+        onAuthStateChanged(auth, user => {
+            if (user) {
+                document.getElementById('auth-section').classList.add('hidden');
+                document.getElementById('list-section').classList.remove('hidden');
+                loadGroups(user.uid);
+            }
+        });
+
+        // LISTAR GRUPOS PRIVADOS
+        function loadGroups(uid) {
+            const q = query(collection(db, "grupos"), where("membros", "array-contains", uid));
+            onSnapshot(q, snapshot => {
+                const container = document.getElementById('groups-container');
+                container.innerHTML = "";
+                snapshot.forEach(docSnap => {
+                    const g = docSnap.data();
+                    const div = document.createElement('div');
+                    div.className = 'group-item';
+                    div.innerHTML = `<strong>${g.nome}</strong><br><small>Acesso Restrito .lepp</small>`;
+                    div.onclick = () => checkAccess(docSnap.id, g.nome);
+                    container.appendChild(div);
+                });
+            });
+        }
+
+        // VERIFICAÇÃO DE SENHA "!"
+        async function checkAccess(id, name) {
+            const passInput = prompt("INSIRA A SENHA DE ENTRADA (!texto):");
+            if (passInput === null) return;
+
+            const docSnap = await getDoc(doc(db, "grupos", id));
+            if (docSnap.exists() && docSnap.data().acesso === passInput) {
+                openChat(id, name);
+            } else {
+                alert("ACESSO NEGADO: Senha estrutural inválida.");
+            }
+        }
+
+        // CRIAR GRUPO
+        document.getElementById('btn-create-group').addEventListener('click', async () => {
+            const name = document.getElementById('group-name').value.trim();
+            const pass = document.getElementById('group-pass').value.trim();
+            
+            if(!name || !pass.startsWith('!')) return alert("O nome é obrigatório e a senha deve começar com !");
+            
+            try {
+                await addDoc(collection(db, "grupos"), {
+                    nome: name,
+                    acesso: pass,
+                    membros: [auth.currentUser.uid],
+                    criador: auth.currentUser.uid,
+                    criadoEm: serverTimestamp()
+                });
+                document.getElementById('group-name').value = "";
+                document.getElementById('group-pass').value = "";
+                alert("Grupo .lepp estruturado com sucesso.");
+            } catch (e) {
+                alert("Erro ao criar grupo: " + e.message);
+            }
+        });
+
+        // CHAT (SISTEMA DE SUBCOLEÇÃO)
+        function openChat(id, name) {
+            activeGroupId = id;
+            document.getElementById('list-section').classList.add('hidden');
+            document.getElementById('chat-section').classList.remove('hidden');
+            document.getElementById('current-group-label').innerText = name;
+
+            const qMsg = query(collection(db, "grupos", id, "mensagens"), orderBy("ts", "asc"));
+            
+            unsubscribeChat = onSnapshot(qMsg, snapshot => {
+                const win = document.getElementById('chat-window');
+                win.innerHTML = "";
+                snapshot.forEach(docMsg => {
+                    const m = docMsg.data();
+                    const div = document.createElement('div');
+                    div.className = 'msg-box';
+                    div.innerHTML = `<div class="msg-sender">${m.n}</div><div>${m.t}</div>`;
+                    win.appendChild(div);
+                });
+                win.scrollTop = win.scrollHeight;
+            });
+        }
+
+        // ENVIAR MENSAGEM
+        document.getElementById('btn-send').addEventListener('click', async () => {
+            const txt = document.getElementById('msg-input').value.trim();
+            if(!txt || !activeGroupId) return;
+            
+            try {
+                await addDoc(collection(db, "grupos", activeGroupId, "mensagens"), {
+                    u: auth.currentUser.uid,
+                    n: auth.currentUser.displayName || "Anônimo",
+                    t: txt,
+                    ts: Date.now() // Timestamp para ordenação rápida
+                });
+                document.getElementById('msg-input').value = "";
+            } catch (e) {
+                alert("Erro de Permissão: Você não é membro deste grupo.");
+            }
+        });
+
+        document.getElementById('btn-back').addEventListener('click', () => {
+            if(unsubscribeChat) unsubscribeChat();
+            document.getElementById('chat-section').classList.add('hidden');
+            document.getElementById('list-section').classList.remove('hidden');
+        });
+    </script>
+</body>
+</html>
